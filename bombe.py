@@ -49,7 +49,21 @@ def crib_alignments(ciphertext: str, crib: str) -> list[int]:
     # TODO 1: Slide the crib over the ciphertext. Discard every offset
     # with any plaintext/ciphertext letter collision (Enigma never
     # enciphers a letter to itself). Return sorted zero-based offsets.
-    raise NotImplementedError('TODO 1: crib_alignments')
+    c_text = normalize(ciphertext)
+    w_crib = normalize(crib)
+    if not w_crib or len(w_crib) > len(c_text):
+        return []
+
+    valid_offsets = []
+    for start in range(len(c_text) - len(w_crib) + 1):
+        has_collision = False
+        for j, p_char in enumerate(w_crib):
+            if c_text[start + j] == p_char:
+                has_collision = True
+                break
+        if not has_collision:
+            valid_offsets.append(start)
+    return valid_offsets
 
 
 class CribMenu:
@@ -89,13 +103,20 @@ class CribMenu:
     def degrees(self) -> dict[str, int]:
         """Count incident edges; a repeated letter may make a useful test letter."""
         # TODO 2: Return the incident edge count for each letter.
-        raise NotImplementedError('TODO 2: CribMenu.degrees')
-
+        counts: dict[str, int] = {}
+        for _, p, c in self._edges:
+            counts[p] = counts.get(p, 0) + 1
+            counts[c] = counts.get(c, 0) + 1
+        return counts
+    
     def suggested_test_letter(self) -> str:
         """Choose a frequently occurring letter in the menu (ties alphabetical)."""
         # TODO 2: Prefer the highest-degree letter; alphabetically on ties.
-        raise NotImplementedError('TODO 2: suggested_test_letter')
-
+        deg_map = self.degrees()
+        if not deg_map:
+            return self._crib[0]
+        best_letter, _ = min(deg_map.items(), key=lambda item: (-item[1], item[0]))
+        return best_letter
 
 def _core_tables(order: tuple[str, str, str], positions: str, last_index: int) -> list[tuple[int, ...]]:
     """Compute electrical core permutation for *every* absolute message index.
@@ -110,7 +131,40 @@ def _core_tables(order: tuple[str, str, str], positions: str, last_index: int) -
     #   * for every contact x=0..25, calculate rotor-only transformation
     #     R_i(x) using forward rotor trip, reflector, backward rotor trip
     # Return a list of length last_index+1, each a tuple of 26 indices.
-    raise NotImplementedError('TODO 4: _core_tables')
+    if last_index < 0:
+        return []
+
+    left = Rotor(order[0], positions[0])
+    mid = Rotor(order[1], positions[1])
+    right = Rotor(order[2], positions[2])
+    refl = Reflector()
+
+    tables = []
+    for _ in range(last_index + 1):
+        # Check notches
+        mid_notch = mid.at_notch()
+        right_notch = right.at_notch()
+
+        if mid_notch:
+            left.step()
+            mid.step()
+        elif right_notch:
+            mid.step()
+        right.step()
+
+        row = []
+        for x in range(26):
+            y = right.forward(x)
+            y = mid.forward(y)
+            y = left.forward(y)
+            y = refl.forward(y)
+            y = left.backward(y)
+            y = mid.backward(y)
+            y = right.backward(y)
+            row.append(y)
+        tables.append(tuple(row))
+
+    return tables
 
 
 def _assign(mapping: dict[str, str], a: str, b: str) -> bool:
